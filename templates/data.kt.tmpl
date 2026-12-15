@@ -55,17 +55,17 @@ sealed class {{ $enumName }}(override val value: Int) : com.latenighthack.ktbuf.
 {{- end -}}
 {{- define "message" }}
 data class {{ simpleName . }}(
-    {{- range $index, $_ := .OneOfs }}
+    {{- range $index, $_ := .RealOneOfs }}
     val {{ lowerCamel .Descriptor.Name }}: OneOf{{ upperCamel .Descriptor.Name }}? = null,
     {{- end }}
-    {{- range $index, $_ := .NonOneOfFields }}
+    {{- range $index, $_ := plainFields . }}
     val {{ name . }}: {{ type . }} = {{ default . }},
     {{- end }}
     val unknownFields: ByteArray? = null
 ) {
     {{- range .Messages }}{{ include "message" . | indent 4 }}{{ end }}
     {{- range .Enums }}{{ include "enum" . | indent 4 }}{{ end }}
-    {{- range $index, $_ := .OneOfs }}
+    {{- range $index, $_ := .RealOneOfs }}
     sealed class OneOf{{ upperCamel .Descriptor.Name }}(protected open val value: Any) {
         {{- range .Fields }}
         data class {{ name . }}(public override val value: {{ typeNonNull . }}) : OneOf{{ upperCamel .OneOf.Descriptor.Name }}(value) {
@@ -94,14 +94,14 @@ data class {{ simpleName . }}(
     /** Diagnostic values use Base64URL without padding and explicit oneof case names. */
     fun toValue(): Map<String, Any?> {
         val values = mapOf<String, Any?>(
-        {{- range $index, $_ := .OneOfs }}
+        {{- range $index, $_ := .RealOneOfs }}
             "{{ lowerCamel .Descriptor.Name }}" to {{ lowerCamel .Descriptor.Name }}?.toValue(),
         {{- end }}
-        {{- range $index, $_ := .NonOneOfFields -}}
+        {{- range $index, $_ := plainFields . -}}
             {{- if isBytes . }}
-            "{{ name . }}" to ({{ name . }}.let { it.toBase64UrlString() }),
+            "{{ name . }}" to ({{ name . }}{{ if isOptional . }}?{{ end }}.let { it.toBase64UrlString() }),
             {{- else if .Type.IsEnum }}
-            "{{ name . }}" to {{ name . }}.toString(),
+            "{{ name . }}" to {{ name . }}{{ if isOptional . }}?{{ end }}.toString(),
             {{- else if .Type.IsMap }}
             "{{ name . }}" to {{ name . }}.entries.associate { (key, value) -> key.toString() to
                 {{ if .Type.Element.IsEmbed }}value.toValue(){{ else if .Type.Element.IsEnum }}value.toString(){{ else if isBytesPT .Type.Element.ProtoType }}value.toBase64UrlString(){{ else }}value{{ end }} },
@@ -130,11 +130,11 @@ data class {{ simpleName . }}(
         if (other == null || this::class != other::class) return false
 
         other as {{ simpleName . }}
-        {{ range $index, $_ := .OneOfs -}}
+        {{ range $index, $_ := .RealOneOfs -}}
         if ({{ lowerCamel .Descriptor.Name }} != other.{{ lowerCamel .Descriptor.Name }}) return false
         {{ end -}}
 
-        {{ range $index, $_ := .NonOneOfFields -}}
+        {{ range $index, $_ := plainFields . -}}
             {{ if isBytes . }}
         if (!{{ name . }}.contentEquals(other.{{ name . }})) return false
             {{ else if and (.Type.IsMap) (isBytesPT .Type.Element.ProtoType) }}
@@ -142,7 +142,7 @@ data class {{ simpleName . }}(
             {{ else if and (.Type.IsRepeated) (isBytesPT .Type.Element.ProtoType) }}
         if (!listOfBytesEquals({{ name . }}, other.{{ name .}})) return false
             {{ else if isFloating . }}
-        if ({{ name . }}.toBits() != other.{{ name . }}.toBits()) return false
+        if ({{ name . }}{{ if isOptional . }}?{{ end }}.toBits() != other.{{ name . }}{{ if isOptional . }}?{{ end }}.toBits()) return false
             {{ else }}
         if ({{ name . }} != other.{{ name . }}) return false
             {{ end -}}
@@ -155,10 +155,10 @@ data class {{ simpleName . }}(
     }
     override fun hashCode(): Int {
         var result = 0
-        {{ range $index, $_ := .OneOfs }}
+        {{ range $index, $_ := .RealOneOfs }}
         result = 31 * result + ({{ lowerCamel .Descriptor.Name }}?.hashCode() ?: 0)
         {{- end }}
-        {{- range $index, $_ := .NonOneOfFields -}}
+        {{- range $index, $_ := plainFields . -}}
             {{- if isBytes . }}
         result = 31 * result + {{ name . }}.contentHashCode()
             {{- else if and (.Type.IsMap) (isBytesPT .Type.Element.ProtoType) }}

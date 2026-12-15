@@ -47,6 +47,9 @@ func Type(f pgs.Field) TypeName {
 	default:
 		t = scalarType(ft.ProtoType())
 	}
+	if IsOptional(f) {
+		t += "?"
+	}
 
 	return t
 }

@@ -14,19 +14,19 @@ inline fun {{ fullyQualifiedName . }}.copy(builder: {{ builderName . }}.() -> Un
 class {{ simpleBuilderName . }} {
     constructor()
     constructor(copy: {{ fullyQualifiedName . }}) {
-        {{ range $index, $_ := .NonOneOfFields -}}
+        {{ range $index, $_ := plainFields . -}}
         builderCopy.{{ name . }} = copy.{{ name . }}
         {{ end -}}
-        {{ range $index, $_ := .OneOfs -}}
+        {{ range $index, $_ := .RealOneOfs -}}
         builderCopy.{{ name . }} = copy.{{ name . }}
         {{ end -}}
         builderCopy.unknownFields = copy.unknownFields
     }
     private data class BuilderCopy(
-        {{ range $index, $_ := .NonOneOfFields -}}
+        {{ range $index, $_ := plainFields . -}}
         var {{ name . }}: {{ type . }} = {{ default . }},
         {{ end -}}
-        {{ range $index, $_ := .OneOfs -}}
+        {{ range $index, $_ := .RealOneOfs -}}
         var {{ lowerCamel .Descriptor.Name }}: {{ name .Message }}.OneOf{{ upperCamel .Descriptor.Name }}? = null,
         {{ end -}}
         var unknownFields: ByteArray? = null
@@ -34,9 +34,9 @@ class {{ simpleBuilderName . }} {
 
     private val builderCopy = BuilderCopy()
     fun build(): {{ name . }} = {{ fullyQualifiedName . }}(
-        {{ range $index, $_ := .OneOfs }}builderCopy.{{ name . }},
+        {{ range $index, $_ := .RealOneOfs }}builderCopy.{{ name . }},
         {{ end -}}
-        {{ range $index, $_ := .NonOneOfFields }}builderCopy.{{ name . }},
+        {{ range $index, $_ := plainFields . }}builderCopy.{{ name . }},
         {{ end -}}
         builderCopy.unknownFields
     )
@@ -47,7 +47,7 @@ class {{ simpleBuilderName . }} {
         }
         get() = builderCopy.unknownFields
 
-    {{- range .OneOfs }}
+    {{- range .RealOneOfs }}
 
     val {{ name . }} = OneOf{{ .Name.UpperCamelCase }}Builder()
     inner class OneOf{{ .Name.UpperCamelCase }}Builder {
@@ -72,7 +72,7 @@ class {{ simpleBuilderName . }} {
     }
     {{- end }}
 
-    {{- range .NonOneOfFields }}
+    {{- range plainFields . }}
 
     var {{ name . }}: {{ type . }}
         set(value) {

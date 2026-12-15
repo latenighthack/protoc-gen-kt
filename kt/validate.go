@@ -401,7 +401,7 @@ func (b *validationBuilder) message(m pgs.Message) (string, error) {
 		}
 	}
 
-	for _, o := range m.OneOfs() {
+	for _, o := range m.RealOneOfs() {
 		oo := o.Descriptor().GetOptions()
 		if oo == nil || !proto.HasExtension(oo, validate.E_Oneof) {
 			continue
@@ -470,7 +470,9 @@ func (b *validationBuilder) field(w *kw, f pgs.Field) error {
 	}
 	name := Name(f).String()
 	protoName := f.Name().String()
-	inOneof := f.InOneOf()
+	inOneof := f.InRealOneOf()
+	// A oneof member or proto3 optional field: absent is null, and a set zero value is a value.
+	presence := inOneof || IsOptional(f)
 
 	var base kind
 	switch {
@@ -519,7 +521,7 @@ func (b *validationBuilder) field(w *kw, f pgs.Field) error {
 		if inOneof {
 			return b.fail("repeated/map fields cannot be in a oneof")
 		}
-	case inOneof:
+	case presence:
 		typeKind = kindOf(ft)
 		zero = subject + " == null"
 	default:
@@ -549,8 +551,8 @@ func (b *validationBuilder) field(w *kw, f pgs.Field) error {
 		return nil
 	}
 	switch {
-	case inOneof:
-		// Explicit presence: rules apply whenever the member is set, even to a zero value.
+	case presence:
+		// Explicit presence: rules apply whenever the field is set, even to a zero value.
 		// IGNORE_IF_ZERO_VALUE is documented as a no-op for fields that track presence.
 		cond := "v != null"
 		if err := wrap(cond, func(x *kw) error { return b.elementRules(x, "v", typeKind, sub, "p", "", true) }); err != nil {

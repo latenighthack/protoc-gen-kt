@@ -35,7 +35,7 @@ fun {{ fullyQualifiedName . }}.writeTo(writer: ProtobufWriter) {
         {{- range orderedPlainFields . }}
         {{- template "plainField" . }}
         {{- end }}
-        {{- range .OneOfs }}
+        {{- range .RealOneOfs }}
         when ({{ lowerCamel .Descriptor.Name }}) {
             {{- range .Fields }}
 {{- template "oneofCase" . }}
@@ -47,7 +47,7 @@ fun {{ fullyQualifiedName . }}.writeTo(writer: ProtobufWriter) {
         return
     }
     {{- end }}
-    {{- range .OneOfs }}
+    {{- range .RealOneOfs }}
     when ({{ lowerCamel .Descriptor.Name }}) {
         {{- range .Fields }}
 {{- template "oneofCase" . }}
@@ -55,7 +55,7 @@ fun {{ fullyQualifiedName . }}.writeTo(writer: ProtobufWriter) {
         else -> {}
     }
     {{ end -}}
-    {{ range $index, $_ := .NonOneOfFields -}}
+    {{ range $index, $_ := plainFields . -}}
 {{- template "plainField" . }}
     {{ end }}
     unknownFields?.let { writer.encodeRaw(it) }
@@ -71,7 +71,9 @@ fun {{ fullyQualifiedName . }}.writeTo(writer: ProtobufWriter) {
             {{- end }}
 {{- end -}}
 {{ define "plainField" -}}
-        {{- if .Type.IsEmbed }}
+        {{- if and (isOptional .) (not .Type.IsEmbed) }}
+    {{ name . }}?.let { value -> writer.{{ writerMethod .Type.ProtoType }}(value{{ if .Type.IsEnum }}.value{{ end }}, {{ .Descriptor.Number }}) }
+        {{- else if .Type.IsEmbed }}
     {{ name . }}?.let { value ->
         writer.encode({{ .Descriptor.Number }}) {
             value.writeTo(this)

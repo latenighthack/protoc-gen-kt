@@ -38,8 +38,8 @@ inline fun {{ fullyQualifiedName . }}.Companion.decodeStrict(bytes: ByteArray): 
 fun {{ fullyQualifiedName . }}.Companion.readFrom(reader: ProtobufReader): {{ fullyQualifiedName . }} = mergeFrom(reader, null)
 
 fun {{ fullyQualifiedName . }}.Companion.mergeFrom(reader: ProtobufReader, previous: {{ fullyQualifiedName . }}?): {{ fullyQualifiedName . }} = {{ builderName . }}(previous ?: {{ fullyQualifiedName . }}()).apply {
-    reader.accountWork(0L{{ range .NonOneOfFields }}{{ if or .Type.IsMap .Type.IsRepeated }} + {{ name . }}.size.toLong(){{ end }}{{ end }} + (unknownFields?.size?.toLong() ?: 0L))
-    {{ range .NonOneOfFields }}{{ if .Type.IsMap }}val _pb{{ name . }} = {{ name . }}.toMutableMap()
+    reader.accountWork(0L{{ range plainFields . }}{{ if or .Type.IsMap .Type.IsRepeated }} + {{ name . }}.size.toLong(){{ end }}{{ end }} + (unknownFields?.size?.toLong() ?: 0L))
+    {{ range plainFields . }}{{ if .Type.IsMap }}val _pb{{ name . }} = {{ name . }}.toMutableMap()
     {{ else if .Type.IsRepeated }}val _pb{{ name . }} = {{ name . }}.toMutableList()
     {{ end }}{{ end }}
     val _pbUnknown = MutableLinkedByteArray(32)
@@ -47,7 +47,7 @@ fun {{ fullyQualifiedName . }}.Companion.mergeFrom(reader: ProtobufReader, previ
     unknownFields?.let { _pbUnknown.write(it) }
     while (reader.nextField()) {
         when {
-        {{- range .OneOfs }}
+        {{- range .RealOneOfs }}
             {{- range .Fields }}
                 {{- if .Type.IsEmbed }}
             reader.currentFieldNumber == {{ .Descriptor.Number }} && {{ acceptedWireTypes . }} -> {
@@ -66,7 +66,7 @@ fun {{ fullyQualifiedName . }}.Companion.mergeFrom(reader: ProtobufReader, previ
                 {{- end }}
             {{- end }}
         {{- end }}
-        {{- range .NonOneOfFields }}
+        {{- range plainFields . }}
             {{ if .Type.IsEmbed -}}reader.currentFieldNumber == {{ .Descriptor.Number }} && {{ acceptedWireTypes . }} -> {
                 {{ name . }} = reader.readField { fieldReader ->
                     {{ typeNonNull . }}.mergeFrom(fieldReader, {{ name . }})
@@ -128,7 +128,7 @@ fun {{ fullyQualifiedName . }}.Companion.mergeFrom(reader: ProtobufReader, previ
             else -> { _pbUnknown.write(reader.skipField()); _pbHasUnknown = true }
         }
     }
-    {{ range .NonOneOfFields }}{{ if .Type.IsMap }}{{ name . }} = _pb{{ name . }}.toMap()
+    {{ range plainFields . }}{{ if .Type.IsMap }}{{ name . }} = _pb{{ name . }}.toMap()
     {{ else if .Type.IsRepeated }}{{ name . }} = _pb{{ name . }}.toList()
     {{ end }}{{ end }}
     unknownFields = if (_pbHasUnknown) _pbUnknown.toByteArray() else null
