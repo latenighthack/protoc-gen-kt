@@ -247,3 +247,27 @@ fun main() {
     check(M(one = Dep(name = "okay")).validate().isEmpty())
 }`)
 }
+
+func TestValidateAppliesRulesToSetOptionalFields(t *testing.T) {
+	files, output, err := generateWith(t, validateFiles(`
+message V {
+  optional int32 n = 1 [(buf.validate.field).int32.gt = 0];
+  optional string e = 2 [(buf.validate.field).string.min_len = 2];
+  optional int32 r = 3 [(buf.validate.field).required = true];
+  optional int32 i = 4 [(buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE, (buf.validate.field).int32.gt = 0];
+}`), "--kt_opt=validate=true")
+	if err != nil {
+		t.Fatalf("generation failed: %v\n%s", err, output)
+	}
+	runKotlin(t, files, `import v.t.*
+import com.latenighthack.ktbuf.validate.*
+fun main() {
+    // Unset fields skip their rules; required only needs presence, so zero satisfies it.
+    check(V(r = 0).validate().isEmpty())
+    check(V().validate().size == 1)
+    // Set fields are checked even at the zero value, and IGNORE_IF_ZERO_VALUE does not skip them.
+    val v = V(r = 1, n = 0, e = "", i = 0).validate()
+    check(v.size == 3) { v.toString() }
+    check(V(r = 1, n = 1, e = "ok", i = 1).validate().isEmpty())
+}`)
+}

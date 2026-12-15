@@ -54,6 +54,8 @@ var (
 		"needsFieldOrdering": NeedsFieldOrdering,
 		"orderedPlainFields": OrderedPlainFields,
 		"inOneOf":            IsOneOfMember,
+		"isOptional":         IsOptional,
+		"plainFields":        PlainFields,
 		"isPacked":           IsPacked,
 		"imports":            Imports,
 		"builderImports":     BuilderImports,

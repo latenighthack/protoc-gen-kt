@@ -179,13 +179,49 @@ func TestDeclarationsWithoutMessages(t *testing.T) {
 func TestUnsupportedPresenceSemanticsAreRejected(t *testing.T) {
 	for _, schema := range []string{
 		`syntax="proto2"; package regression; message Presence { required int32 id=1; optional int32 count=2 [default=7]; }`,
-		testHeader + `message Presence { optional int32 count=1; }`,
 	} {
 		files, log, err := generate(t, map[string]string{"presence.proto": schema})
 		if err == nil || !strings.Contains(log, "unsupported presence semantics") || len(files) != 0 {
 			t.Fatalf("expected explicit rejection without output, got err=%v files=%v log=%s", err, len(files), log)
 		}
 	}
+}
+
+func TestProto3OptionalFieldsTrackPresence(t *testing.T) {
+	files, log, err := generate(t, map[string]string{"opt.proto": testHeader + `enum Kind { ZERO=0; ONE=1; } message Inner { int32 v=1; }
+message Opt { int32 a=1; optional bool b=6; oneof pick { int32 x=3; } optional int32 c=2; optional string s=7; optional Kind k=4; optional bytes data=5; optional double d=8; optional Inner inner=9; optional sint64 z=10; }
+message Only { optional uint32 n=1; }`})
+	if err != nil {
+		t.Fatal(log)
+	}
+	// The synthetic oneofs protoc adds for presence are not part of the Kotlin API.
+	if strings.Contains(files["regression/opt.data.kt"], "OneOf_") {
+		t.Fatal("synthetic oneof leaked into the generated API")
+	}
+	runKotlin(t, files, `import regression.*
+import com.latenighthack.ktbuf.*
+fun hex(b: ByteArray) = b.joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') }
+fun main() {
+    check(Opt().toByteArray().isEmpty() && Only().toByteArray().isEmpty())
+    check(Opt().b == null && Opt.fromByteArray(byteArrayOf()).b == null)
+    // Set to the zero value is present: it is written, read back as set, and differs from unset.
+    val zeros = Opt(a=1, b=false, pick=Opt.OneOfPick.x(5), c=0, s="", k=Kind.ZERO, data=byteArrayOf(), d=0.0, z=0L)
+    // protobuf-go (proto.MarshalOptions{Deterministic: true}) encodes this value as:
+    check(hex(zeros.toDeterministicByteArray()) == "0801100020002a0030003a0041000000000000000050001805") { hex(zeros.toDeterministicByteArray()) }
+    check(Opt.fromByteArray(zeros.toByteArray()) == zeros && Opt.fromByteArray(zeros.toDeterministicByteArray()) == zeros)
+    check(Opt.fromByteArray(byteArrayOf(0x30, 0)).b == false)
+    check(Opt(b=false) != Opt() && Opt(b=false).hashCode() == Opt(b=false).hashCode())
+    check(Opt(data=byteArrayOf(1)) == Opt(data=byteArrayOf(1)) && Opt(data=byteArrayOf(1)).hashCode() == Opt(data=byteArrayOf(1)).hashCode())
+    check(Opt(data=byteArrayOf()) != Opt() && Opt(d=0.0) != Opt(d=-0.0) && Opt(d=0.0) != Opt())
+    check(Opt(d=Double.NaN) == Opt(d=Double.NaN))
+    check(hex(Only(n=0u).toByteArray()) == "0800" && Only.fromByteArray(Only(n=7u).toByteArray()).n == 7u)
+    check(Opt(inner=Inner()).toByteArray().contentEquals(byteArrayOf(0x4a, 0)))
+    // Builders and copies set and clear presence.
+    check(Opt { b = false; k = Kind.ONE }.let { it.b == false && it.k == Kind.ONE })
+    check(zeros.copy { b = null }.b == null)
+    val values = Opt(data=byteArrayOf(1)).toValue()
+    check(values["b"] == null && values["k"] == null && values["data"] == "AQ") { values.toString() }
+}`)
 }
 
 func TestNegativeFloatingZeroSurvives(t *testing.T) {

@@ -44,6 +44,9 @@ func IsPacked(ft pgs.ProtoType) bool {
 }
 
 func DefaultValue(field pgs.Field) string {
+	if IsOptional(field) {
+		return "null"
+	}
 	ft := field.Type()
 
 	switch {
@@ -248,16 +251,34 @@ func MapKeyOrder(t pgs.ProtoType) string {
 	}
 }
 
+// IsOptional reports whether a proto3 field was declared with the optional keyword. protoc puts it
+// in a synthetic oneof only to carry presence; it is generated as a nullable plain field that is
+// written whenever it is set, even to its zero value.
+func IsOptional(f pgs.Field) bool { return f.Descriptor().GetProto3Optional() }
+
+// PlainFields returns the fields outside any real oneof, proto3 optional fields included, in
+// declaration order.
+func PlainFields(m pgs.Message) []pgs.Field {
+	var fields []pgs.Field
+	for _, f := range m.Fields() {
+		if !f.InRealOneOf() {
+			fields = append(fields, f)
+		}
+	}
+	return fields
+}
+
 // NeedsFieldOrdering reports whether the default writeTo order (oneof groups first in declaration
 // order, then the remaining fields in declaration order) differs from the order protobuf-go uses
-// for deterministic marshaling (order.LegacyFieldOrder): plain fields by ascending number, then
-// each oneof in declaration order. In that case deterministic encoding needs a separate body.
+// for deterministic marshaling (order.LegacyFieldOrder): plain fields, proto3 optional ones
+// included, by ascending number, then each real oneof in declaration order. In that case
+// deterministic encoding needs a separate body.
 func NeedsFieldOrdering(m pgs.Message) bool {
-	if len(m.OneOfs()) > 0 && len(m.NonOneOfFields()) > 0 {
+	if len(m.RealOneOfs()) > 0 && len(PlainFields(m)) > 0 {
 		return true
 	}
 	last := int32(0)
-	for _, f := range m.NonOneOfFields() {
+	for _, f := range PlainFields(m) {
 		if n := f.Descriptor().GetNumber(); n > last {
 			last = n
 		} else {
@@ -267,10 +288,10 @@ func NeedsFieldOrdering(m pgs.Message) bool {
 	return false
 }
 
-// OrderedPlainFields returns the fields outside any oneof by ascending number. Oneofs follow them
-// in declaration order in the deterministic body.
+// OrderedPlainFields returns the fields outside any real oneof by ascending number. Oneofs follow
+// them in declaration order in the deterministic body.
 func OrderedPlainFields(m pgs.Message) []pgs.Field {
-	fields := append([]pgs.Field{}, m.NonOneOfFields()...)
+	fields := append([]pgs.Field{}, PlainFields(m)...)
 	sort.SliceStable(fields, func(i, j int) bool {
 		return fields[i].Descriptor().GetNumber() < fields[j].Descriptor().GetNumber()
 	})
@@ -278,4 +299,4 @@ func OrderedPlainFields(m pgs.Message) []pgs.Field {
 }
 
 // IsOneOfMember reports whether the field belongs to a real oneof.
-func IsOneOfMember(f pgs.Field) bool { return f.InOneOf() }
+func IsOneOfMember(f pgs.Field) bool { return f.InRealOneOf() }

@@ -5,7 +5,6 @@ import (
 	"embed"
 	"fmt"
 	"google.golang.org/protobuf/proto"
-	"google.golang.org/protobuf/types/descriptorpb"
 	"google.golang.org/protobuf/types/pluginpb"
 	"io"
 	"os"
@@ -33,20 +32,6 @@ func validateRequest(request *pluginpb.CodeGeneratorRequest) error {
 	for _, name := range request.FileToGenerate {
 		targets[name] = true
 	}
-	var optional func([]*descriptorpb.DescriptorProto) bool
-	optional = func(messages []*descriptorpb.DescriptorProto) bool {
-		for _, message := range messages {
-			for _, field := range message.Field {
-				if field.GetProto3Optional() {
-					return true
-				}
-			}
-			if optional(message.NestedType) {
-				return true
-			}
-		}
-		return false
-	}
 	for _, file := range request.ProtoFile {
 		if pkg := file.GetOptions().GetJavaPackage(); pkg != "" {
 			for _, part := range strings.Split(pkg, ".") {
@@ -64,8 +49,8 @@ func validateRequest(request *pluginpb.CodeGeneratorRequest) error {
 		if !targets[file.GetName()] {
 			continue
 		}
-		if file.GetSyntax() != "proto3" || optional(file.MessageType) {
-			return fmt.Errorf("%s: unsupported presence semantics: protoc-gen-kt currently requires proto3 without optional fields", file.GetName())
+		if file.GetSyntax() != "proto3" {
+			return fmt.Errorf("%s: unsupported presence semantics: protoc-gen-kt currently requires proto3", file.GetName())
 		}
 	}
 	return nil
@@ -229,7 +214,8 @@ func run() error {
 		modules = append(modules, kt.NewValidate(string(t), ".validate.kt"))
 	}
 
-	pgs.Init(pgs.DebugEnv("DEBUG"), pgs.ProtocInput(bytes.NewReader(input))).
+	features := uint64(pluginpb.CodeGeneratorResponse_FEATURE_PROTO3_OPTIONAL)
+	pgs.Init(pgs.DebugEnv("DEBUG"), pgs.ProtocInput(bytes.NewReader(input)), pgs.SupportedFeatures(&features)).
 		RegisterModule(modules...).
 		Render()
 
